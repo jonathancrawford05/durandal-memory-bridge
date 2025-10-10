@@ -1,170 +1,332 @@
-# Durandal Memory MCP Server
+# Durandal MCP Server
 
-[![NPM Version](https://img.shields.io/npm/v/durandal-memory-mcp.svg)](https://npmjs.org/package/durandal-memory-mcp)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node Version](https://img.shields.io/badge/node-%3E%3D18.0.0-brightgreen.svg)](https://nodejs.org/)
+**Zero-config persistent memory for Claude Code** - No API keys required!
 
-**Zero-config AI memory system for Claude Code via Model Context Protocol (MCP)**
+A lightweight Model Context Protocol (MCP) server that gives Claude Code persistent memory capabilities using SQLite. Store, search, and recall information across conversations without any configuration.
 
-Give Claude Code persistent memory that remembers across sessions. Store information, search memories, and maintain context automatically.
+## 🎯 What Is This?
 
-## Quick Start
+This is a **standalone MCP server** that provides memory tools to Claude Code. It's NOT a full application - just a simple memory layer that runs locally on your machine.
 
-### 1. Install
+**Key Points:**
+- ✅ **No API keys needed** - Works directly with Claude Code
+- ✅ **Zero configuration** - Just install and run
+- ✅ **SQLite-based** - Persistent storage with no database setup
+- ✅ **7 memory tools** - Store, search, recall, optimize, and monitor
+- ✅ **Built-in tests** - Verify everything works
+
+## 📦 Quick Start
+
+### Installation
+
 ```bash
-npm install -g durandal-memory-mcp
+# Clone or download this repository
+git clone <your-repo-url>
+cd durandal-memory-bridge
+
+# Install dependencies
+npm install
+
+# Test it works
+npm test
 ```
 
-### 2. Add to Claude Code
-```bash
-# For Windows
-claude mcp add durandal-memory -- cmd /c durandal-mcp
+### Add to Claude Code
 
-# For macOS/Linux
+**Option 1: Using Node directly**
+```bash
+# Add to Claude Code MCP configuration
+claude mcp add durandal-memory -- node /full/path/to/durandal-mcp-server-v3.js
+
+# Verify it's connected
+claude mcp list
+```
+
+**Option 2: Install globally (recommended)**
+```bash
+# Install globally
+npm install -g
+
+# Add to Claude Code
 claude mcp add durandal-memory -- durandal-mcp
-```
 
-### 3. Verify Setup
-```bash
+# Verify
 claude mcp list
-# Should show: durandal-memory: ... - Connected
 ```
 
-**That's it!** No configuration files, no API keys, no database setup required.
+**Option 3: Manual configuration**
 
-## How to Use
+Edit your Claude Code settings file:
+- **Windows**: `%USERPROFILE%\.claude\settings.json`
+- **macOS/Linux**: `~/.claude/settings.json`
 
-Just talk naturally to Claude Code. The memory system activates automatically:
-
-### Store Memories
-- *"Remember that I prefer React with TypeScript"*
-- *"Store this API endpoint for later: https://api.example.com"*
-- *"I need you to remember my coding style preferences"*
-
-### Retrieve Memories
-- *"What do you remember about my preferences?"*
-- *"Search my memories for React"*
-- *"Do you recall anything about TypeScript?"*
-
-### Get Context
-- *"What context do you have about this project?"*
-- *"Show me recent memories"*
-- *"What's in my memory system?"*
-
-### Optimize Memory
-- *"Optimize my memories"*
-- *"Clean up memory storage"*
-
-## Features
-
-- **Persistent Memory**: Remembers across Claude Code sessions
-- **Smart Search**: Find information using natural language
-- **Auto-Categorization**: Organizes memories by type and importance
-- **Zero Configuration**: Works immediately after installation
-- **SQLite Database**: Automatically created on first use
-- **Local Storage**: All data stays on your machine
-
-## MCP Tools Available
-
-The server exposes these tools to Claude Code:
-
-- `store_memory` - Store content with metadata
-- `search_memories` - Search with filters and queries
-- `get_context` - Retrieve recent memories and statistics
-- `optimize_memory` - Run memory system optimization
-- `get_status` - Display system status dashboard
-- `configure_logging` - Change log levels at runtime
-- `get_logs` - Retrieve session history for debugging
-
-## File Structure
-
-After installation, the server creates:
-- `durandal-mcp-memory.db` - SQLite database (auto-created)
-- `~/.durandal-mcp/logs/` - Session history logs (auto-created)
-- Memory data organized by:
-  - Content and metadata
-  - Categories and keywords
-  - Importance scores
-  - Timestamps
-
-## Configuration (Optional)
-
-The system works with zero configuration, but you can customize:
-
-```bash
-# Copy the minimal config template
-cp node_modules/durandal-memory-mcp/.env.mcp-minimal .env
-
-# Edit if needed (all settings are optional):
-DATABASE_PATH=./my-custom-memory.db
-CONSOLE_LOG_LEVEL=warn  # Terminal output: error, warn, info, debug
-FILE_LOG_LEVEL=info     # Log file detail: error, warn, info, debug
+Add this to the `mcpServers` section:
+```json
+{
+  "mcpServers": {
+    "durandal-memory": {
+      "command": "node",
+      "args": ["/full/path/to/durandal-mcp-server-v3.js"]
+    }
+  }
+}
 ```
 
-## Advanced Usage
+## 🛠️ Available Tools
 
-### Check Server Status
-```bash
-durandal-mcp --help
+Once connected, Claude Code can use these memory tools:
+
+| Tool | Description |
+|------|-------------|
+| `store_memory` | Store information with automatic categorization |
+| `search_memories` | Search by keywords, categories, or importance |
+| `get_context` | Get recent memories and system stats |
+| `optimize_memory` | Run database maintenance and cleanup |
+| `get_status` | View system health and memory statistics |
+| `configure_logging` | Adjust log levels at runtime |
+| `get_logs` | Retrieve and filter session logs |
+
+## 💬 Usage Examples
+
+Try these prompts in Claude Code:
+
+```
+Store this memory: I prefer React with TypeScript for frontend development
+
+Search for my frontend preferences
+
+What do you remember about my coding preferences?
+
+Show me system status
 ```
 
-### Run Standalone Test
-```bash
-durandal-mcp --test
+Claude Code will automatically use the memory tools when relevant!
+
+## ⚙️ Configuration (Optional)
+
+The server works with zero configuration, but you can customize it:
+
+Create a `.env` file:
+```env
+# Database location (default: ./durandal-mcp-memory.db)
+DATABASE_PATH=./my-memories.db
+
+# Console logging level: error, warn, info, debug (default: warn)
+CONSOLE_LOG_LEVEL=warn
+
+# File logging level (default: info)
+FILE_LOG_LEVEL=info
+
+# Enable verbose output (default: false)
+VERBOSE=false
+
+# Enable debug mode (default: false)
+DEBUG=false
+
+# Log MCP tool calls (default: false)
+LOG_MCP_TOOLS=false
 ```
 
-### Configure Logging Levels
+Or use environment variables:
 ```bash
-durandal-mcp --configure
+# Temporary for this session
+CONSOLE_LOG_LEVEL=debug node durandal-mcp-server-v3.js
+
+# Or permanently in your shell profile
+export DATABASE_PATH="$HOME/.durandal/memories.db"
 ```
 
-### Different Working Directory
-The MCP server creates its database in the current working directory where Claude Code is running.
+## 🧪 Testing
 
-## Troubleshooting
-
-### MCP Server Not Connecting
+Run the built-in test suite:
 ```bash
-# Check if server is configured
+npm test
+# or
+node durandal-mcp-server-v3.js --test
+```
+
+This tests:
+- ✅ Database connection and schema
+- ✅ Memory storage and retrieval
+- ✅ Search functionality
+- ✅ Context management
+- ✅ Optimization routines
+- ✅ RAMR cache performance
+- ✅ Error handling
+
+## 🏗️ Architecture
+
+```
+┌─────────────────────┐
+│   Claude Code       │
+│   (Client)          │
+└──────────┬──────────┘
+           │ stdio
+           │ MCP Protocol
+┌──────────▼──────────┐
+│ durandal-mcp-server │
+│  - 7 MCP Tools      │
+│  - RAMR Cache       │
+│  - Logger           │
+└──────────┬──────────┘
+           │
+┌──────────▼──────────┐
+│  db-adapter.js      │
+│  SQLite Operations  │
+└──────────┬──────────┘
+           │
+┌──────────▼──────────┐
+│   SQLite Database   │
+│  (Local File)       │
+└─────────────────────┘
+```
+
+### Core Components
+
+- **durandal-mcp-server-v3.js** - MCP server implementation with stdio transport
+- **db-adapter.js** - SQLite database interface and schema management
+- **logger.js** - Structured logging with configurable levels
+- **errors.js** - Custom error types and centralized error handling
+- **test-runner.js** - Comprehensive test suite
+- **mcp-db-client.js** - Extended database client for advanced features
+
+### Database Schema
+
+```sql
+CREATE TABLE memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    content TEXT NOT NULL,
+    metadata TEXT,
+    category TEXT,
+    keywords TEXT,
+    importance REAL DEFAULT 0.5,
+    access_count INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    last_accessed TEXT DEFAULT CURRENT_TIMESTAMP
+)
+```
+
+### RAMR Cache
+
+The server includes an intelligent in-memory cache (Rapid Access Memory Register):
+- Hot cache for frequently accessed memories
+- TTL-based expiration
+- Importance-based prioritization
+- Prefetches related memories
+
+## 🔧 Troubleshooting
+
+### Server won't start
+```bash
+# Check Node.js version (needs 18+)
+node --version
+
+# Test the server directly
+node durandal-mcp-server-v3.js --test
+```
+
+### Claude Code can't connect
+```bash
+# Verify MCP server is listed
 claude mcp list
 
-# Remove and re-add if needed
+# Check the command path is correct
+which node
+which durandal-mcp
+
+# Try removing and re-adding
 claude mcp remove durandal-memory
-claude mcp add durandal-memory -- cmd /c durandal-mcp
+claude mcp add durandal-memory -- node /full/path/to/durandal-mcp-server-v3.js
 ```
 
-### Database Issues
+### Database issues
 ```bash
-# The database is auto-created, but if you have permission issues:
-# Make sure the directory is writable
-# Delete the .db file to recreate: rm durandal-mcp-memory.db
+# Check database file exists and is writable
+ls -lh durandal-mcp-memory.db
+
+# Delete and recreate (WARNING: loses all memories)
+rm durandal-mcp-memory.db
+node durandal-mcp-server-v3.js --test
 ```
 
-### Memory Not Working
-- Make sure you're using natural language (not technical commands)
-- Try: *"Remember this:"* followed by your content
-- Check that Claude Code shows the MCP server as connected
+### Enable debug logging
+```bash
+# Run with debug output
+DEBUG=true CONSOLE_LOG_LEVEL=debug node durandal-mcp-server-v3.js
+```
 
-### Debugging Issues
-- Session logs are stored at: `~/.durandal-mcp/logs/durandal-YYYY-MM-DD.log`
-- Send log files to support for assistance
-- Use `get_logs` MCP tool to retrieve recent entries
-- Configure log levels with `configure_logging` MCP tool
+## 📁 Project Structure
 
-## Requirements
+```
+durandal-memory-bridge/
+├── durandal-mcp-server-v3.js   # Main MCP server
+├── db-adapter.js               # Database operations
+├── logger.js                   # Logging system
+├── errors.js                   # Error handling
+├── test-runner.js              # Test suite
+├── mcp-db-client.js           # Extended DB client
+├── db-discovery.js            # Project discovery
+├── db-migrate.js              # Database migrations
+├── assign-projects.js         # Project assignment
+├── update-checker.js          # Version checking
+├── package.json               # Dependencies
+├── .env.mcp-minimal           # Config example
+├── mcp-bundle.json            # MCP metadata
+└── README.md                  # This file
+```
 
-- **Node.js**: 18.0.0 or higher
-- **Claude Code**: Latest version
-- **Operating System**: Windows, macOS, or Linux
+## 🔒 Security & Privacy
 
-## Support
+- **All data stored locally** - Your memories never leave your machine
+- **No API calls** - The server doesn't connect to external services
+- **SQLite encryption** - Optional database encryption support
+- **No telemetry** - Zero tracking or analytics
 
-- **Issues/Feedback**: stephen.leonard@entdna.com
+## 🤝 Contributing
 
-## License
+This is a minimal MCP server. Contributions welcome for:
+- Bug fixes
+- Performance improvements
+- Additional memory tools
+- Better error handling
+- Documentation improvements
 
-MIT License - see [LICENSE](LICENSE) file for details.
+## 📄 License
+
+MIT License - See LICENSE file
+
+## 🆘 Support
+
+- **Issues**: Open an issue on GitHub
+- **Questions**: Use GitHub Discussions
+- **Documentation**: See CLAUDE.md for development guide
+
+## 🚀 What's Next?
+
+Once you have the basic MCP server running:
+1. ✅ Store some test memories
+2. ✅ Search and verify retrieval works
+3. ✅ Experiment with different memory types
+4. ✅ Build your own MCP tools based on this code
+
+## ℹ️ FAQ
+
+**Q: Do I need an API key?**  
+A: No! This MCP server works directly with Claude Code. No API keys needed.
+
+**Q: Will this work with other AI assistants?**  
+A: This is designed for Claude Code specifically, but the MCP protocol is standardized, so it could work with other MCP-compatible clients.
+
+**Q: How much disk space does it use?**  
+A: Very minimal - typically under 10MB for thousands of memories.
+
+**Q: Can I use PostgreSQL instead of SQLite?**  
+A: Not in this minimal version. SQLite is perfect for local memory storage.
+
+**Q: Is this the full Durandal application?**  
+A: No, this is just the MCP server component. The full application has many more features and requires API keys.
 
 ---
 
-**Zero-config persistent memory for Claude Code**
+**Built with ❤️ for the Claude Code community**

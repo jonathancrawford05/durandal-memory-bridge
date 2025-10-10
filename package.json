@@ -1,13 +1,11 @@
 {
-  "name": "durandal-memory-mcp",
+  "name": "durandal-mcp-server",
   "version": "3.2.5",
-  "description": "Durandal MCP Server - Zero-config AI memory system for Claude Code. Persistent, searchable memory with automatic SQLite setup.",
+  "description": "Zero-config MCP server providing persistent memory for Claude Code. No API keys required.",
   "main": "durandal-mcp-server-v3.js",
+  "type": "module",
   "bin": {
-    "durandal-mcp": "durandal-mcp-server-v3.js",
-    "durandal-assign-projects": "assign-projects.js",
-    "durandal-migrate": "db-migrate.js",
-    "durandal-discover": "db-discovery.js"
+    "durandal-mcp": "durandal-mcp-server-v3.js"
   },
   "files": [
     "durandal-mcp-server-v3.js",
@@ -23,7 +21,6 @@
     ".env.mcp-minimal",
     "README.md",
     "LICENSE",
-    "UPDATE-POLICY.md",
     "mcp-bundle.json",
     "CHANGELOG.md"
   ],
@@ -41,7 +38,7 @@
     "sqlite",
     "zero-config",
     "memory-server",
-    "semantic-search"
+    "no-api-key"
   ],
   "author": "Enterprise Data and Analytics",
   "license": "MIT",

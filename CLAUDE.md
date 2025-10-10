@@ -1,79 +1,117 @@
-# CLAUDE.md
+# CLAUDE.md - MCP Server Development Guide
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This file provides guidance when working with the **Durandal MCP Server** code.
 
 ## Project Overview
 
-**Durandal Memory MCP** is a zero-config Model Context Protocol (MCP) server that provides persistent memory capabilities for Claude Code. The system stores, searches, and retrieves memories using SQLite, with advanced caching (RAMR), logging, and optimization features.
+**Durandal MCP Server** is a standalone, zero-config Model Context Protocol (MCP) server that provides persistent memory capabilities for Claude Code. The system stores, searches, and retrieves memories using SQLite.
 
-**Important:** When the user mentions "Durandal," default to working on the **Durandal MCP Server** unless they explicitly mention the full application (durandal-ui, dev-assistant, etc.).
+**Key Features:**
+- ✅ No API keys required
+- ✅ Zero configuration - works out of the box
+- ✅ SQLite-based persistent storage
+- ✅ Advanced RAMR caching for performance
+- ✅ Comprehensive logging and error handling
+- ✅ Built-in test suite
 
-## Development Commands
+## Quick Commands
 
-### MCP Server (Primary Focus)
-- `npm start` or `node durandal-mcp-server-v3.js` - Start the MCP server (stdio transport)
-- `npm test` or `node durandal-mcp-server-v3.js --test` - Run built-in test suite
-- `durandal-mcp` - Run as installed global CLI command (after `npm install -g`)
-
-### Testing the MCP Server
 ```bash
-# Run built-in comprehensive tests
+# Start the MCP server (stdio transport)
+npm start
+# or
+node durandal-mcp-server-v3.js
+
+# Run built-in test suite
+npm test
+# or
 node durandal-mcp-server-v3.js --test
 
-# Test with Claude Code
-claude mcp add durandal-memory -- cmd /c durandal-mcp  # Windows
-claude mcp add durandal-memory -- durandal-mcp         # macOS/Linux
-claude mcp list  # Verify connection
+# Install globally for Claude Code
+npm install -g
+
+# Add to Claude Code
+claude mcp add durandal-memory -- durandal-mcp  # If installed globally
+claude mcp add durandal-memory -- node /full/path/to/durandal-mcp-server-v3.js
+
+# Verify connection
+claude mcp list
 ```
 
-### MCP Server Environment Variables
-- `CONSOLE_LOG_LEVEL` - Terminal output level (error/warn/info/debug) - default: 'warn'
-- `FILE_LOG_LEVEL` - File output level (error/warn/info/debug) - default: 'info'
-- `LOG_LEVEL` - Legacy: sets both console and file levels - default: 'warn'
-- `DATABASE_PATH` - SQLite database path - default: './durandal-mcp-memory.db'
-- `VERBOSE` - Enable verbose logging - default: false
-- `DEBUG` - Enable debug mode - default: false
-- `LOG_MCP_TOOLS` - Log MCP tool calls - default: false
+## Environment Variables
 
-### Full Application Commands (Secondary - for reference)
-- `npm run durandal` - Start the main Durandal CLI interface
-- `npm run durandal-ui` - Start the UI version with Express server
-- `npm run test-db` - Test database connection
-- `npm run test-all` - Run comprehensive test orchestrator
+Configure the server behavior with these optional environment variables:
 
-## Architecture Overview
+```bash
+# Logging levels
+CONSOLE_LOG_LEVEL=warn    # Terminal output: error/warn/info/debug (default: warn)
+FILE_LOG_LEVEL=info       # File output: error/warn/info/debug (default: info)
+LOG_LEVEL=warn           # Legacy: sets both console and file levels
 
-### MCP Server Core Components (Primary)
+# Database
+DATABASE_PATH=./durandal-mcp-memory.db  # SQLite database path
 
-**DurandalMCPServer (`durandal-mcp-server-v3.js`)** - Main MCP server implementing Model Context Protocol
-- Handles stdio transport communication with Claude Code
-- Exposes 7 MCP tools: `store_memory`, `search_memories`, `get_context`, `optimize_memory`, `get_status`, `configure_logging`, `get_logs`
-- Integrates DatabaseAdapter, Logger, ErrorHandler, and TestRunner
-- Implements RAMR caching and selective attention mechanisms
+# Debug options
+VERBOSE=false            # Enable verbose logging
+DEBUG=false              # Enable debug mode
+LOG_MCP_TOOLS=false      # Log MCP tool calls
+```
 
-**DatabaseAdapter (`db-adapter.js`)** - SQLite database interface
-- Schema: `memories` table with content, metadata, categories, keywords, importance, timestamps
-- Handles all database operations (store, search, retrieve, optimize)
-- Automatic schema initialization on first run
+## Architecture
 
-**Logger (`logger.js`)** - Comprehensive logging system
-- Levels: debug, info, warn, error
-- Optional file logging for errors and general logs
-- Structured logging with metadata
-- Tool call logging for MCP operations
+### Core Components
 
-**ErrorHandler (`errors.js`)** - Centralized error management
-- Custom error types: MCPError, ValidationError, DatabaseError, CacheError
-- Error classification and handling
-- Integration with Logger for error tracking
+```
+┌─────────────────────────────────────────────────┐
+│         durandal-mcp-server-v3.js               │
+│  • MCP Protocol Implementation                  │
+│  • 7 Memory Tools (store, search, context...)  │
+│  • stdio Transport                              │
+│  • RAMR Cache Integration                       │
+└───────────────┬─────────────────────────────────┘
+                │
+      ┌─────────┴─────────────────┬─────────────┐
+      │                           │             │
+┌─────▼──────┐         ┌──────────▼───┐  ┌──────▼──┐
+│ db-adapter │         │    logger    │  │  errors │
+│  SQLite    │         │  Structured  │  │ Custom  │
+│ Operations │         │   Logging    │  │ Errors  │
+└────────────┘         └──────────────┘  └─────────┘
+```
 
-**TestRunner (`test-runner.js`)** - Built-in test suite
-- Comprehensive tests for all MCP tools
-- Database validation
-- Cache verification
-- Performance benchmarking
+### File Structure
 
-### MCP Server Database Schema
+**Core Files** (Always edit these when working on the server):
+- **durandal-mcp-server-v3.js** - Main MCP server entry point
+- **db-adapter.js** - Database operations and schema
+- **logger.js** - Logging system
+- **errors.js** - Error handling and custom error types
+- **test-runner.js** - Built-in test suite
+
+**Supporting Files**:
+- **mcp-db-client.js** - Extended database client for advanced operations
+- **db-discovery.js** - Project discovery utilities
+- **db-migrate.js** - Database migration system
+- **assign-projects.js** - Project assignment features
+- **update-checker.js** - Version checking
+
+**Configuration**:
+- **package.json** - NPM package metadata and scripts
+- **mcp-bundle.json** - MCP server metadata
+- **.env.mcp-minimal** - Example environment configuration
+- **.gitignore** - Git ignore rules
+
+**Documentation**:
+- **README.md** - User-facing documentation
+- **CLAUDE.md** - This file (development guide)
+- **CHANGELOG.md** - Version history
+- **LICENSE** - MIT License
+
+**Generated Files** (Do not edit):
+- `durandal-mcp-memory.db` - SQLite database (auto-created)
+- Log files (if file logging is enabled)
+
+## Database Schema
 
 ```sql
 CREATE TABLE memories (
@@ -90,126 +128,260 @@ CREATE TABLE memories (
 )
 ```
 
-### RAMR Cache System
+## MCP Tools
 
-**RAMR (Rapid Access Memory Register)** - Intelligent in-memory caching
-- Hot cache for frequently accessed memories
-- TTL-based expiration
-- Importance-based prioritization
-- Prefetches related memories
-- Automatic cache maintenance
-
-### MCP Tools Exposed to Claude Code
+The server exposes 7 tools to Claude Code:
 
 1. **store_memory** - Store new memories with automatic categorization
-2. **search_memories** - Search with keyword filtering, categories, importance threshold
+   - Parameters: content, metadata, category, keywords, importance
+   - Auto-extracts keywords and categories if not provided
+
+2. **search_memories** - Search memories with filters
+   - Parameters: query, category, importance_threshold, limit
+   - Returns ranked results with relevance scores
+
 3. **get_context** - Retrieve recent memories and statistics
-4. **optimize_memory** - Run maintenance, cleanup, and optimization
-5. **get_status** - Display formatted system status dashboard
-6. **configure_logging** - Change console and file log levels at runtime
-7. **get_logs** - Retrieve and filter session history logs
+   - Parameters: limit, category
+   - Returns context window with memory stats
 
-## Environment Setup
+4. **optimize_memory** - Run database maintenance
+   - Cleans up old/unused memories
+   - Rebuilds indexes
+   - Updates statistics
 
-### MCP Server Requirements
-- Node.js >=18.0.0 required
-- Dependencies: `@modelcontextprotocol/sdk`, `sqlite3`
-- Zero configuration - works out of the box
-- Optional: `.env` file for custom configuration (see `.env.mcp-minimal`)
+5. **get_status** - System health dashboard
+   - Memory count and categories
+   - Cache performance
+   - Database size
+   - Uptime statistics
 
-### Installation & Setup
-```bash
-# Install dependencies
-npm install
+6. **configure_logging** - Runtime log level adjustment
+   - Parameters: console_level, file_level
+   - Change logging without restart
 
-# Test the MCP server
-npm test
+7. **get_logs** - Retrieve session logs
+   - Parameters: level, limit
+   - Filter and retrieve recent log entries
 
-# Install globally for Claude Code
-npm install -g
+## RAMR Cache System
 
-# Add to Claude Code
-claude mcp add durandal-memory -- cmd /c durandal-mcp
-```
+**Rapid Access Memory Register** - Intelligent in-memory caching:
+- Caches frequently accessed memories
+- TTL-based expiration (default: 1 hour)
+- Importance-based prioritization
+- Automatic prefetching of related memories
+- Cache hit/miss tracking for performance monitoring
 
-## Key File Locations (MCP Server)
+## Development Workflow
 
-### Core Files (Always edit these when working on MCP server)
-- **`durandal-mcp-server-v3.js`** - Main MCP server entry point
-- **`db-adapter.js`** - Database operations and schema
-- **`logger.js`** - Logging system
-- **`errors.js`** - Error handling
-- **`test-runner.js`** - Test suite
+### Making Changes
 
-### Configuration & Docs
-- **`package.json`** - Package metadata and scripts
-- **`README.md`** - User-facing documentation
-- **`.env.mcp-minimal`** - Example configuration
-- **`mcp-bundle.json`** - MCP metadata
+1. **Test locally first**
+   ```bash
+   node durandal-mcp-server-v3.js --test
+   ```
 
-### Generated Files (Do not edit)
-- `durandal-mcp-memory.db` - SQLite database (auto-created)
-- Log files (if configured)
+2. **Test with Claude Code**
+   ```bash
+   claude mcp add durandal-memory-test -- node /path/to/durandal-mcp-server-v3.js
+   # Try it out in Claude Code
+   claude mcp remove durandal-memory-test
+   ```
 
-## Development Notes
-
-### MCP Server Development
-- The server uses **stdio transport** for MCP communication
-- All tool handlers are async and return standardized responses
-- Database operations use prepared statements to prevent SQL injection
-- RAMR cache improves performance for frequently accessed memories
-- Logging is crucial for debugging - use `LOG_LEVEL=debug` when developing
+3. **Commit changes**
+   ```bash
+   git add .
+   git commit -m "feat: description of changes"
+   git push
+   ```
 
 ### Error Handling Strategy
-- All errors are caught and logged
-- Errors are returned to Claude Code as MCP error responses
-- Database errors trigger graceful degradation
-- Cache errors don't prevent operations (cache is optional)
 
-### Git Workflow
-- Push all MCP server changes to Git immediately after finalizing
-- Test before committing (`npm test`)
-- Keep commits focused on MCP server changes
+- All errors caught and logged via logger.js
+- Custom error types in errors.js:
+  - `MCPError` - MCP protocol errors
+  - `ValidationError` - Input validation failures
+  - `DatabaseError` - SQLite operation failures
+  - `CacheError` - RAMR cache issues
+- Errors returned to Claude Code as MCP error responses
+- Graceful degradation (e.g., cache failures don't block operations)
+
+### Logging Best Practices
+
+```javascript
+// Use appropriate log levels
+logger.debug('Detailed debugging info');
+logger.info('Important events');
+logger.warn('Concerning but non-critical');
+logger.error('Errors that need attention');
+
+// Include context
+logger.info('Memory stored', { 
+  id: memory.id, 
+  category: memory.category 
+});
+
+// Log tool calls
+if (process.env.LOG_MCP_TOOLS) {
+  logger.debug('Tool called', { 
+    tool: 'store_memory', 
+    params 
+  });
+}
+```
+
+### Testing Strategy
+
+The built-in test suite (`test-runner.js`) covers:
+- ✅ Database connection and schema validation
+- ✅ Memory CRUD operations
+- ✅ Search functionality and ranking
+- ✅ Context retrieval
+- ✅ Optimization routines
+- ✅ RAMR cache performance
+- ✅ Error handling edge cases
+- ✅ MCP tool responses
+
+Run tests after any changes:
+```bash
+npm test
+```
+
+### Common Development Tasks
+
+**Adding a new MCP tool:**
+1. Add tool definition in `ListToolsRequestSchema` handler
+2. Implement tool logic in `CallToolRequestSchema` handler
+3. Add database operations to `db-adapter.js` if needed
+4. Add tests to `test-runner.js`
+5. Update README.md with tool documentation
+
+**Modifying the database schema:**
+1. Update schema in `db-adapter.js`
+2. Add migration in `db-migrate.js`
+3. Test migration with existing databases
+4. Update tests in `test-runner.js`
+
+**Improving RAMR cache:**
+1. Modify caching logic in `durandal-mcp-server-v3.js`
+2. Adjust TTL, size limits, or eviction policy
+3. Test cache hit rates with `get_status` tool
+4. Monitor performance impact
+
+## Debugging
+
+### Enable Debug Output
+
+```bash
+# Maximum verbosity
+DEBUG=true CONSOLE_LOG_LEVEL=debug LOG_MCP_TOOLS=true node durandal-mcp-server-v3.js
+```
+
+### Common Issues
+
+**stdio communication errors:**
+- Check that server is using stdio transport (not HTTP)
+- Verify no console.log() statements (use logger instead)
+- Ensure JSON responses are properly formatted
+
+**Database locked errors:**
+- Check for concurrent access
+- Verify WAL mode is enabled
+- Review transaction handling
+
+**Cache inconsistencies:**
+- Monitor cache hit/miss ratio with `get_status`
+- Verify TTL and eviction logic
+- Check memory usage
+
+## Git Workflow
+
+```bash
+# Create feature branch
+git checkout -b feature/new-tool
+
+# Make changes and test
+npm test
+
+# Commit with conventional commits
+git commit -m "feat: add new_tool for X"
+
+# Push and create PR
+git push -u origin feature/new-tool
+```
+
+### Commit Message Conventions
+
+- `feat:` - New features
+- `fix:` - Bug fixes
+- `docs:` - Documentation changes
+- `perf:` - Performance improvements
+- `refactor:` - Code refactoring
+- `test:` - Test updates
+- `chore:` - Maintenance tasks
 
 ## Changelog Format
-When creating update notes, use this simple, clear template (see CHANGELOG.md for examples):
 
-### [Version] - Date
+When releasing new versions, update CHANGELOG.md:
 
-**Core Change:** One-line summary of the main change
+```markdown
+### [X.Y.Z] - YYYY-MM-DD
 
-**What This Means for Users:** Plain-language explanation of user impact
+**Core Change:** One-line summary
 
-**New Features/Tools:** Bulleted list of additions
+**What This Means for Users:** Plain-language explanation
 
-**Configuration:** New environment variables or config options
+**New Features:**
+- Feature 1
+- Feature 2
 
-**CLI Updates:** Changes to command-line interface
+**Bug Fixes:**
+- Fix 1
+- Fix 2
 
-**Testing:** Bug fixes and test coverage
+**Files Changed:**
+- file1.js - description
+- file2.js - description
+```
 
-**Files Changed:** List of modified files with brief description
+## Performance Optimization
+
+### Tips for keeping the server fast:
+1. Use RAMR cache for frequently accessed memories
+2. Limit search result sets (default: 10 results)
+3. Use prepared statements for all database queries
+4. Index category and keywords columns
+5. Run optimize_memory periodically
+6. Monitor cache hit rates
+
+### Benchmarking
+
+```bash
+# Run performance tests
+node durandal-mcp-server-v3.js --test
+
+# Check for:
+# - Search query time < 50ms
+# - Cache hit rate > 80%
+# - Memory storage < 10ms
+# - Database size growth reasonable
+```
+
+## Security Considerations
+
+- ✅ All data stored locally (no external API calls)
+- ✅ Prepared statements prevent SQL injection
+- ✅ Input validation on all tool parameters
+- ✅ No sensitive data in logs (unless debug mode)
+- ✅ Database file permissions restricted
+- ✅ No telemetry or tracking
+
+## Resources
+
+- **MCP Protocol**: https://modelcontextprotocol.io
+- **SQLite Docs**: https://www.sqlite.org/docs.html
+- **Node.js Best Practices**: https://github.com/goldbergyoni/nodebestpractices
 
 ---
 
-## Full Durandal Application (Secondary - Reference Only)
-
-The repository also contains a larger "Durandal AI Development Assistant" application with 4 phases of features. **Only work on these files if the user explicitly asks about the full application.**
-
-### Full Application Components
-- `durandal.js` - Main orchestrator
-- `dev-assistant.js` - Development assistant interface
-- `durandal-ui.js` - Web UI server
-- `claude-client.js` - Claude API integration
-- `ramr.js` - Advanced RAMR cache system
-- `context-manager.js` - Context management
-- `knowledge-analyzer.js` - Knowledge extraction
-- `db-client.js` - PostgreSQL/SQLite abstraction
-- Various Phase 2-4 components (file processing, semantic search, etc.)
-
-### Full Application Commands
-- `npm run durandal` - CLI interface
-- `npm run durandal-ui` - Web UI
-- `npm run test-all` - Full test suite
-
-For detailed architecture of the full application, see `TECHNICAL-ARCHITECTURE-DOCUMENTATION.md`.
+**Remember:** This is a minimal MCP server for Claude Code. No API keys, no complex configuration, just reliable persistent memory.
