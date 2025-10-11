@@ -290,14 +290,14 @@ class MCPDatabaseClient {
 
     async migrateMemoriesTableForConversations() {
         // Add new columns to memories table if they don't exist
-        // SQLite doesn't have ALTER TABLE IF NOT EXISTS, so we try and ignore errors
+        // SQLite doesn't support non-constant defaults in ALTER TABLE, so we use NULL
         const migrations = [
             'ALTER TABLE memories ADD COLUMN conversation_id TEXT',
             'ALTER TABLE memories ADD COLUMN turn_number INTEGER',
             'ALTER TABLE memories ADD COLUMN role TEXT',
             'ALTER TABLE memories ADD COLUMN language TEXT',
             'ALTER TABLE memories ADD COLUMN parent_turn INTEGER',
-            'ALTER TABLE memories ADD COLUMN timestamp DATETIME DEFAULT CURRENT_TIMESTAMP',
+            'ALTER TABLE memories ADD COLUMN timestamp DATETIME',  // No DEFAULT - will be NULL for existing rows
             'CREATE INDEX IF NOT EXISTS idx_conversation_turns ON memories(conversation_id, turn_number)',
             'CREATE INDEX IF NOT EXISTS idx_conversation_code ON memories(conversation_id, language) WHERE language IS NOT NULL',
             'CREATE INDEX IF NOT EXISTS idx_conversation_role ON memories(conversation_id, role)'

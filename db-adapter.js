@@ -300,6 +300,45 @@ class DatabaseAdapter {
         this.projectCache.clear();
         this.sessionCache.clear();
     }
+
+    // ========================================================================
+    // CONVERSATION METHODS - Wrappers for MCPDatabaseClient
+    // ========================================================================
+
+    /**
+     * Store a complete conversation
+     */
+    async storeConversation(conversation) {
+        return await this.db.storeConversation(conversation);
+    }
+
+    /**
+     * Retrieve a complete conversation
+     */
+    async retrieveConversation(conversationId) {
+        return await this.db.retrieveConversation(conversationId);
+    }
+
+    /**
+     * Search conversations
+     */
+    async searchConversations(options) {
+        return await this.db.searchConversations(options);
+    }
+
+    /**
+     * Get conversation summary
+     */
+    async getConversationSummary(conversationId) {
+        return await this.db.getConversationSummary(conversationId);
+    }
+
+    /**
+     * Extract code from conversation
+     */
+    async extractCodeFromConversation(conversationId, language) {
+        return await this.db.extractCodeFromConversation(conversationId, language);
+    }
 }
 
 module.exports = DatabaseAdapter;

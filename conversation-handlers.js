@@ -4,6 +4,11 @@
  * These methods handle the new conversation storage and retrieval tools
  */
 
+const {
+    ValidationError,
+    DatabaseError
+} = require('./errors');
+
 /**
  * Handle store_conversation tool
  */
@@ -39,7 +44,7 @@ async function handleStoreConversation(args, requestId) {
     };
 
     // Store using database client
-    const result = await this.db.db.storeConversation(conversation);
+    const result = await this.db.storeConversation(conversation);
 
     if (!result.success) {
         throw new DatabaseError('Failed to store conversation', 'store', new Error(result.error));
@@ -80,7 +85,7 @@ async function handleRetrieveConversation(args, requestId) {
 
     this.logger.substep(`Retrieving conversation: ${args.conversation_id}`);
 
-    const result = await this.db.db.retrieveConversation(args.conversation_id);
+    const result = await this.db.retrieveConversation(args.conversation_id);
 
     if (!result.success) {
         return {
@@ -142,7 +147,7 @@ async function handleSearchConversations(args, requestId) {
 
     this.logger.substep('Searching conversations');
 
-    const results = await this.db.db.searchConversations({
+    const results = await this.db.searchConversations({
         query: args.query,
         tags: args.tags,
         project: args.project,
@@ -199,7 +204,7 @@ async function handleGetConversationSummary(args, requestId) {
         throw new ValidationError('Conversation ID is required', 'conversation_id', args.conversation_id);
     }
 
-    const summary = await this.db.db.getConversationSummary(args.conversation_id);
+    const summary = await this.db.getConversationSummary(args.conversation_id);
 
     if (!summary) {
         return {
@@ -246,7 +251,7 @@ async function handleExtractCode(args, requestId) {
 
     this.logger.substep(`Extracting code from: ${args.conversation_id}`);
 
-    const result = await this.db.db.extractCodeFromConversation(
+    const result = await this.db.extractCodeFromConversation(
         args.conversation_id,
         args.language
     );
