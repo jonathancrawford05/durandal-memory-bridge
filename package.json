@@ -3,7 +3,6 @@
   "version": "3.2.5",
   "description": "Zero-config MCP server providing persistent memory for Claude Code. No API keys required.",
   "main": "durandal-mcp-server-v3.js",
-  "type": "module",
   "bin": {
     "durandal-mcp": "durandal-mcp-server-v3.js"
   },

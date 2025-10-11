@@ -33,11 +33,11 @@ class MCPDatabaseClient {
 
         // Priority 1: Check for explicit override
         if (process.env.DATABASE_PATH) {
-            console.log(`[DB] Using DATABASE_PATH from environment: ${process.env.DATABASE_PATH}`);
+            console.error(`[DB] Using DATABASE_PATH from environment: ${process.env.DATABASE_PATH}`);
             return process.env.DATABASE_PATH;
         }
 
-        console.log('[DB] No DATABASE_PATH set, searching for existing databases...');
+        console.error('[DB] No DATABASE_PATH set, searching for existing databases...');
 
         const homeDir = process.env.HOME || process.env.USERPROFILE || '.';
         const durandalDir = path.join(homeDir, '.durandal-mcp');
@@ -72,8 +72,8 @@ class MCPDatabaseClient {
 
         // Priority 3: If no quick matches, run exhaustive discovery
         if (quickDatabases.length === 0) {
-            console.log('[DB] No databases found in standard locations, running exhaustive search...');
-            console.log('[DB] This may take a moment to ensure no data is lost...');
+            console.error('[DB] No databases found in standard locations, running exhaustive search...');
+            console.error('[DB] This may take a moment to ensure no data is lost...');
 
             try {
                 // Try to use the discovery tool if available
@@ -106,11 +106,11 @@ class MCPDatabaseClient {
                 }
 
                 if (quickDatabases.length > 0) {
-                    console.log(`[DB] Discovery found ${quickDatabases.length} database(s)`);
+                    console.error(`[DB] Discovery found ${quickDatabases.length} database(s)`);
                 }
             } catch (e) {
                 // Discovery tool not available or failed, continue with manual search
-                console.log('[DB] Advanced discovery unavailable, using standard search');
+                console.error('[DB] Advanced discovery unavailable, using standard search');
             }
         }
 
@@ -121,10 +121,10 @@ class MCPDatabaseClient {
             if (quickDatabases.length === 1) {
                 // Only one database found, use it
                 selectedDb = quickDatabases[0];
-                console.log(`[DB] Found existing database: ${selectedDb.path}`);
+                console.error(`[DB] Found existing database: ${selectedDb.path}`);
             } else {
                 // Multiple databases found - select the best one
-                console.log(`[DB] CRITICAL: Found ${quickDatabases.length} databases:`);
+                console.error(`[DB] CRITICAL: Found ${quickDatabases.length} databases:`);
 
                 // Get record counts for each database
                 const databasesWithCounts = [];
@@ -152,10 +152,10 @@ class MCPDatabaseClient {
                         recordCount: recordCount
                     });
 
-                    console.log(`[DB]   - ${db.path}`);
-                    console.log(`[DB]     Size: ${(db.size / 1024).toFixed(1)} KB`);
+                    console.error(`[DB]   - ${db.path}`);
+                    console.error(`[DB]     Size: ${(db.size / 1024).toFixed(1)} KB`);
                     if (recordCount > 0) {
-                        console.log(`[DB]     Records: ${recordCount} memories`);
+                        console.error(`[DB]     Records: ${recordCount} memories`);
                     }
                 }
 
@@ -168,31 +168,31 @@ class MCPDatabaseClient {
                 });
 
                 selectedDb = databasesWithCounts[0];
-                console.log(`[DB] SELECTED: Database with most data: ${selectedDb.path}`);
+                console.error(`[DB] SELECTED: Database with most data: ${selectedDb.path}`);
 
                 // Critical warning about multiple databases
-                console.log(`[DB] ⚠️  IMPORTANT: You have multiple databases!`);
-                console.log(`[DB] To use a specific database, set DATABASE_PATH environment variable:`);
-                console.log(`[DB]   export DATABASE_PATH="${selectedDb.path}"`);
-                console.log(`[DB] Consider consolidating databases to prevent data fragmentation.`);
+                console.error(`[DB] ⚠️  IMPORTANT: You have multiple databases!`);
+                console.error(`[DB] To use a specific database, set DATABASE_PATH environment variable:`);
+                console.error(`[DB]   export DATABASE_PATH="${selectedDb.path}"`);
+                console.error(`[DB] Consider consolidating databases to prevent data fragmentation.`);
             }
 
             if (selectedDb.discovered) {
-                console.log(`[DB] ✅ Successfully recovered database from non-standard location`);
-                console.log(`[DB] Your data is safe and will be preserved`);
+                console.error(`[DB] ✅ Successfully recovered database from non-standard location`);
+                console.error(`[DB] Your data is safe and will be preserved`);
             }
 
             return selectedDb.path;
         }
 
         // Priority 4: NO databases found anywhere - safe to create new
-        console.log(`[DB] No existing databases found anywhere on system`);
-        console.log(`[DB] Creating new database at: ${path.join(durandalDir, 'durandal-mcp-memory.db')}`);
+        console.error(`[DB] No existing databases found anywhere on system`);
+        console.error(`[DB] Creating new database at: ${path.join(durandalDir, 'durandal-mcp-memory.db')}`);
 
         // Ensure directory exists
         if (!fs.existsSync(durandalDir)) {
             fs.mkdirSync(durandalDir, { recursive: true });
-            console.log(`[DB] Created Durandal directory: ${durandalDir}`);
+            console.error(`[DB] Created Durandal directory: ${durandalDir}`);
         }
 
         return path.join(durandalDir, 'durandal-mcp-memory.db');
@@ -201,7 +201,7 @@ class MCPDatabaseClient {
     initializeSQLite() {
         const sqlite3 = require('sqlite3').verbose();
 
-        console.log(`[DB] Database: Using SQLite at ${this.dbPath}`);
+        console.error(`[DB] Database: Using SQLite at ${this.dbPath}`);
 
         this.client = new sqlite3.Database(this.dbPath, (err) => {
             if (err) {
@@ -261,7 +261,7 @@ class MCPDatabaseClient {
                     console.error('SQLite schema initialization failed:', err.message);
                     reject(err);
                 } else {
-                    console.log('[OK] SQLite schema initialized');
+                    console.error('[OK] SQLite schema initialized');
                     this.initialized = true;
                     resolve();
                 }
@@ -351,8 +351,33 @@ class MCPDatabaseClient {
     async searchMemories(query, options = {}) {
         try {
             const { limit = 10, project, session } = options;
-            let queryStr = 'SELECT id, content, metadata, created_at FROM memories WHERE content LIKE ?';
-            let queryParams = [`%${query}%`];
+            
+            // Enhanced search: case-insensitive, searches content AND metadata
+            // Supports multiple keywords separated by spaces
+            const keywords = query.toLowerCase().split(/\s+/).filter(k => k.length > 2);
+            
+            let queryStr = `
+                SELECT id, content, metadata, created_at 
+                FROM memories 
+                WHERE (`;
+            
+            let queryParams = [];
+            const conditions = [];
+            
+            // Search in content (case-insensitive)
+            for (const keyword of keywords) {
+                conditions.push('LOWER(content) LIKE ?');
+                queryParams.push(`%${keyword}%`);
+            }
+            
+            // Also search in metadata keywords and categories (case-insensitive)
+            if (keywords.length > 0) {
+                conditions.push('LOWER(metadata) LIKE ?');
+                queryParams.push(`%${keywords.join('%')}%`);
+            }
+            
+            queryStr += conditions.join(' OR ');
+            queryStr += ')';
 
             // Add project filter if specified
             if (project) {
