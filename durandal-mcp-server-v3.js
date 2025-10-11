@@ -25,6 +25,7 @@ const {
 } = require('./errors');
 const TestRunner = require('./test-runner');
 const UpdateChecker = require('./update-checker');
+const conversationHandlers = require('./conversation-handlers');
 
 class DurandalMCPServer extends EventEmitter {
     constructor(options = {}) {
@@ -102,6 +103,9 @@ class DurandalMCPServer extends EventEmitter {
         // Run database startup check
         this.runDatabaseStartupCheck();
 
+        // Bind conversation handlers
+        this.bindConversationHandlers();
+
         this.setupHandlers();
     }
 
@@ -113,6 +117,16 @@ class DurandalMCPServer extends EventEmitter {
             this.logger?.warn('Could not load package.json', { error: error.message });
             return { version: '3.0.0', description: 'Durandal MCP Server' };
         }
+    }
+
+    bindConversationHandlers() {
+        // Bind conversation handler methods from external module
+        this.handleStoreConversation = conversationHandlers.handleStoreConversation.bind(this);
+        this.handleRetrieveConversation = conversationHandlers.handleRetrieveConversation.bind(this);
+        this.handleSearchConversations = conversationHandlers.handleSearchConversations.bind(this);
+        this.handleGetConversationSummary = conversationHandlers.handleGetConversationSummary.bind(this);
+        this.handleExtractCode = conversationHandlers.handleExtractCode.bind(this);
+        this.generateConversationTitle = conversationHandlers.generateConversationTitle.bind(this);
     }
 
     loadPersistedConfig() {
@@ -547,6 +561,137 @@ class DurandalMCPServer extends EventEmitter {
                                 }
                             }
                         }
+                    },
+                    {
+                        name: 'store_conversation',
+                        description: 'Store a complete conversation with all turns and timestamps. Automatically extracts code blocks by language.',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                title: {
+                                    type: 'string',
+                                    description: 'Conversation title (auto-generated if not provided)'
+                                },
+                                summary: {
+                                    type: 'string',
+                                    description: 'Brief summary of what was discussed'
+                                },
+                                tags: {
+                                    type: 'array',
+                                    items: { type: 'string' },
+                                    description: 'Tags for categorization (e.g., ["python", "api", "optimization"])'
+                                },
+                                project: {
+                                    type: 'string',
+                                    description: 'Project name'
+                                },
+                                turns: {
+                                    type: 'array',
+                                    description: 'Array of conversation turns',
+                                    items: {
+                                        type: 'object',
+                                        properties: {
+                                            role: {
+                                                type: 'string',
+                                                enum: ['user', 'assistant'],
+                                                description: 'Who sent this message'
+                                            },
+                                            content: {
+                                                type: 'string',
+                                                description: 'The message content'
+                                            },
+                                            timestamp: {
+                                                type: 'string',
+                                                description: 'ISO timestamp (auto-generated if not provided)'
+                                            }
+                                        },
+                                        required: ['role', 'content']
+                                    }
+                                },
+                                metadata: {
+                                    type: 'object',
+                                    description: 'Additional metadata'
+                                }
+                            },
+                            required: ['turns']
+                        }
+                    },
+                    {
+                        name: 'retrieve_conversation',
+                        description: 'Retrieve a complete conversation with all turns, code blocks, and timestamps',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                conversation_id: {
+                                    type: 'string',
+                                    description: 'The conversation ID to retrieve'
+                                }
+                            },
+                            required: ['conversation_id']
+                        }
+                    },
+                    {
+                        name: 'search_conversations',
+                        description: 'Search stored conversations by keywords, tags, programming language, or project',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                query: {
+                                    type: 'string',
+                                    description: 'Search keywords'
+                                },
+                                tags: {
+                                    type: 'array',
+                                    items: { type: 'string' },
+                                    description: 'Filter by tags'
+                                },
+                                project: {
+                                    type: 'string',
+                                    description: 'Filter by project name'
+                                },
+                                language: {
+                                    type: 'string',
+                                    description: 'Filter by programming language (e.g., "python", "javascript")'
+                                },
+                                limit: {
+                                    type: 'number',
+                                    default: 10,
+                                    description: 'Maximum number of results'
+                                }
+                            }
+                        }
+                    },
+                    {
+                        name: 'get_conversation_summary',
+                        description: 'Get a quick overview of a conversation without loading full content',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                conversation_id: {
+                                    type: 'string',
+                                    description: 'The conversation ID'
+                                }
+                            },
+                            required: ['conversation_id']
+                        }
+                    },
+                    {
+                        name: 'extract_code_from_conversation',
+                        description: 'Extract all code blocks from a conversation, optionally filtered by programming language',
+                        inputSchema: {
+                            type: 'object',
+                            properties: {
+                                conversation_id: {
+                                    type: 'string',
+                                    description: 'The conversation ID'
+                                },
+                                language: {
+                                    type: 'string',
+                                    description: 'Filter by programming language (e.g., "python")'
+                                }
+                            },
+                            required: ['conversation_id']
+                        }
                     }
                 ]
             };
@@ -588,6 +733,21 @@ class DurandalMCPServer extends EventEmitter {
                         break;
                     case 'list_projects_sessions':
                         result = await this.handleListProjectsSessions(args, requestId);
+                        break;
+                    case 'store_conversation':
+                        result = await this.handleStoreConversation(args, requestId);
+                        break;
+                    case 'retrieve_conversation':
+                        result = await this.handleRetrieveConversation(args, requestId);
+                        break;
+                    case 'search_conversations':
+                        result = await this.handleSearchConversations(args, requestId);
+                        break;
+                    case 'get_conversation_summary':
+                        result = await this.handleGetConversationSummary(args, requestId);
+                        break;
+                    case 'extract_code_from_conversation':
+                        result = await this.handleExtractCode(args, requestId);
                         break;
                     default:
                         throw new ValidationError(`Unknown tool: ${toolName}`, 'toolName', toolName);

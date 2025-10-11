@@ -213,7 +213,7 @@ class MCPDatabaseClient {
     }
 
     async initializeSQLiteSchema() {
-        // Simplified schema: single table for all memories instead of 4 complex tables
+        // Enhanced schema: memories + conversations for full context storage
         const schema = `
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -225,6 +225,24 @@ class MCPDatabaseClient {
             CREATE INDEX IF NOT EXISTS idx_memories_created_at ON memories(created_at);
             CREATE INDEX IF NOT EXISTS idx_memories_project ON memories(json_extract(metadata, '$.project')) WHERE json_extract(metadata, '$.project') IS NOT NULL;
             CREATE INDEX IF NOT EXISTS idx_memories_session ON memories(json_extract(metadata, '$.session')) WHERE json_extract(metadata, '$.session') IS NOT NULL;
+
+            -- Conversation-first architecture for long context storage
+            CREATE TABLE IF NOT EXISTS conversations (
+                id TEXT PRIMARY KEY,
+                title TEXT,
+                summary TEXT,
+                project TEXT,
+                tags TEXT,
+                turn_count INTEGER DEFAULT 0,
+                code_block_count INTEGER DEFAULT 0,
+                languages TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                metadata TEXT
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_conversations_created ON conversations(created_at);
+            CREATE INDEX IF NOT EXISTS idx_conversations_project ON conversations(project) WHERE project IS NOT NULL;
 
             -- Legacy compatibility: Keep existing tables for backward compatibility
             CREATE TABLE IF NOT EXISTS projects (
@@ -263,10 +281,49 @@ class MCPDatabaseClient {
                 } else {
                     console.error('[OK] SQLite schema initialized');
                     this.initialized = true;
-                    resolve();
+                    // Run column migrations for conversation support
+                    this.migrateMemoriesTableForConversations().then(resolve).catch(reject);
                 }
             });
         });
+    }
+
+    async migrateMemoriesTableForConversations() {
+        // Add new columns to memories table if they don't exist
+        // SQLite doesn't have ALTER TABLE IF NOT EXISTS, so we try and ignore errors
+        const migrations = [
+            'ALTER TABLE memories ADD COLUMN conversation_id TEXT',
+            'ALTER TABLE memories ADD COLUMN turn_number INTEGER',
+            'ALTER TABLE memories ADD COLUMN role TEXT',
+            'ALTER TABLE memories ADD COLUMN language TEXT',
+            'ALTER TABLE memories ADD COLUMN parent_turn INTEGER',
+            'ALTER TABLE memories ADD COLUMN timestamp DATETIME DEFAULT CURRENT_TIMESTAMP',
+            'CREATE INDEX IF NOT EXISTS idx_conversation_turns ON memories(conversation_id, turn_number)',
+            'CREATE INDEX IF NOT EXISTS idx_conversation_code ON memories(conversation_id, language) WHERE language IS NOT NULL',
+            'CREATE INDEX IF NOT EXISTS idx_conversation_role ON memories(conversation_id, role)'
+        ];
+
+        for (const migration of migrations) {
+            try {
+                await new Promise((resolve, reject) => {
+                    this.client.run(migration, (err) => {
+                        if (err && !err.message.includes('duplicate column')) {
+                            // Only reject if it's not a "column already exists" error
+                            reject(err);
+                        } else {
+                            resolve();
+                        }
+                    });
+                });
+            } catch (err) {
+                // Silently ignore duplicate column errors
+                if (!err.message.includes('duplicate column')) {
+                    console.error('[WARN] Migration error:', err.message);
+                }
+            }
+        }
+        
+        console.error('[OK] Conversation schema migration complete');
     }
 
     async testConnection() {
@@ -465,6 +522,354 @@ class MCPDatabaseClient {
         } catch (error) {
             console.warn('getMemoryById error:', error.message);
             return null;
+        }
+    }
+
+    // ========================================================================
+    // CONVERSATION MANAGEMENT METHODS
+    // ========================================================================
+
+    /**
+     * Generate unique conversation ID
+     */
+    generateConversationId() {
+        const timestamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0];
+        const random = Math.random().toString(36).substring(2, 8);
+        return `conv_${timestamp}_${random}`;
+    }
+
+    /**
+     * Parse code blocks from text
+     * Extracts fenced code blocks (```language) from markdown-style text
+     */
+    parseCodeBlocks(text) {
+        const codeBlockRegex = /```(\w+)?\n([\s\S]*?)```/g;
+        const blocks = [];
+        let match;
+        
+        while ((match = codeBlockRegex.exec(text)) !== null) {
+            blocks.push({
+                language: match[1] || 'text',
+                code: match[2].trim(),
+                start: match.index,
+                end: match.index + match[0].length
+            });
+        }
+        
+        return blocks;
+    }
+
+    /**
+     * Store a complete conversation with all turns
+     * @param {Object} conversation - { title, summary, tags, project, turns: [{role, content, timestamp}] }
+     * @returns {Object} - { success, conversation_id, turn_count, code_block_count }
+     */
+    async storeConversation(conversation) {
+        try {
+            const conversationId = this.generateConversationId();
+            const turns = conversation.turns || [];
+            let codeBlockCount = 0;
+            const languages = new Set();
+
+            // Insert conversation record
+            await this.query(
+                `INSERT INTO conversations (id, title, summary, project, tags, turn_count, created_at, metadata)
+                 VALUES (?, ?, ?, ?, ?, ?, datetime('now'), ?)`,
+                [
+                    conversationId,
+                    conversation.title || 'Untitled Conversation',
+                    conversation.summary || '',
+                    conversation.project || null,
+                    JSON.stringify(conversation.tags || []),
+                    turns.length,
+                    JSON.stringify(conversation.metadata || {})
+                ]
+            );
+
+            // Store each turn
+            for (let i = 0; i < turns.length; i++) {
+                const turn = turns[i];
+                const turnNumber = Math.floor(i / 2) + 1; // Each user-assistant pair is one turn
+                
+                // Store the turn content
+                const turnResult = await this.query(
+                    `INSERT INTO memories (conversation_id, turn_number, role, content, timestamp, metadata)
+                     VALUES (?, ?, ?, ?, ?, ?)`,
+                    [
+                        conversationId,
+                        turnNumber,
+                        turn.role,
+                        turn.content,
+                        turn.timestamp || new Date().toISOString(),
+                        JSON.stringify(turn.metadata || {})
+                    ]
+                );
+
+                const parentTurnId = turnResult.rows[0].id;
+
+                // If this is an assistant message, extract code blocks
+                if (turn.role === 'assistant') {
+                    const codeBlocks = this.parseCodeBlocks(turn.content);
+                    
+                    for (const block of codeBlocks) {
+                        languages.add(block.language);
+                        codeBlockCount++;
+                        
+                        await this.query(
+                            `INSERT INTO memories (conversation_id, turn_number, role, content, language, parent_turn, timestamp)
+                             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                            [
+                                conversationId,
+                                turnNumber,
+                                'code',
+                                block.code,
+                                block.language,
+                                parentTurnId,
+                                turn.timestamp || new Date().toISOString()
+                            ]
+                        );
+                    }
+                }
+            }
+
+            // Update conversation with code stats
+            await this.query(
+                `UPDATE conversations 
+                 SET code_block_count = ?, languages = ?, updated_at = datetime('now')
+                 WHERE id = ?`,
+                [codeBlockCount, JSON.stringify([...languages]), conversationId]
+            );
+
+            return {
+                success: true,
+                conversation_id: conversationId,
+                turn_count: turns.length,
+                code_block_count: codeBlockCount,
+                languages: [...languages]
+            };
+        } catch (error) {
+            console.error('storeConversation error:', error.message);
+            return { success: false, error: error.message };
+        }
+    }
+
+    /**
+     * Retrieve a complete conversation with all turns and code blocks
+     * @param {string} conversationId
+     * @returns {Object} - Full conversation with turns in chronological order
+     */
+    async retrieveConversation(conversationId) {
+        try {
+            // Get conversation metadata
+            const convResult = await this.query(
+                'SELECT * FROM conversations WHERE id = ?',
+                [conversationId]
+            );
+
+            if (convResult.rows.length === 0) {
+                return { success: false, error: 'Conversation not found' };
+            }
+
+            const conversation = convResult.rows[0];
+            
+            // Get all turns and code blocks
+            const turnsResult = await this.query(
+                `SELECT * FROM memories 
+                 WHERE conversation_id = ? 
+                 ORDER BY turn_number ASC, role DESC, id ASC`,
+                [conversationId]
+            );
+
+            const turns = [];
+            const turnMap = new Map();
+
+            for (const row of turnsResult.rows) {
+                if (row.role === 'code') {
+                    // Code block - attach to parent turn
+                    if (turnMap.has(row.parent_turn)) {
+                        const parentTurn = turnMap.get(row.parent_turn);
+                        if (!parentTurn.code_blocks) {
+                            parentTurn.code_blocks = [];
+                        }
+                        parentTurn.code_blocks.push({
+                            language: row.language,
+                            code: row.content,
+                            timestamp: row.timestamp
+                        });
+                    }
+                } else {
+                    // Regular turn (user or assistant)
+                    const turn = {
+                        id: row.id,
+                        turn_number: row.turn_number,
+                        role: row.role,
+                        content: row.content,
+                        timestamp: row.timestamp || row.created_at,
+                        metadata: row.metadata ? JSON.parse(row.metadata) : {},
+                        code_blocks: []
+                    };
+                    turns.push(turn);
+                    turnMap.set(row.id, turn);
+                }
+            }
+
+            return {
+                success: true,
+                conversation: {
+                    id: conversation.id,
+                    title: conversation.title,
+                    summary: conversation.summary,
+                    project: conversation.project,
+                    tags: conversation.tags ? JSON.parse(conversation.tags) : [],
+                    turn_count: conversation.turn_count,
+                    code_block_count: conversation.code_block_count,
+                    languages: conversation.languages ? JSON.parse(conversation.languages) : [],
+                    created_at: conversation.created_at,
+                    updated_at: conversation.updated_at,
+                    turns: turns
+                }
+            };
+        } catch (error) {
+            console.error('retrieveConversation error:', error.message);
+            return { success: false, error: error.message };
+        }
+    }
+
+    /**
+     * Search conversations by keywords, tags, or project
+     * @param {Object} options - { query, tags, project, language, limit }
+     * @returns {Array} - Matching conversations with summaries
+     */
+    async searchConversations(options = {}) {
+        try {
+            const { query, tags, project, language, limit = 10 } = options;
+            
+            let sql = 'SELECT * FROM conversations WHERE 1=1';
+            const params = [];
+
+            // Search in title and summary
+            if (query) {
+                sql += ' AND (LOWER(title) LIKE ? OR LOWER(summary) LIKE ?)';
+                const searchTerm = `%${query.toLowerCase()}%`;
+                params.push(searchTerm, searchTerm);
+            }
+
+            // Filter by project
+            if (project) {
+                sql += ' AND project = ?';
+                params.push(project);
+            }
+
+            // Filter by language
+            if (language) {
+                sql += ' AND LOWER(languages) LIKE ?';
+                params.push(`%${language.toLowerCase()}%`);
+            }
+
+            // Filter by tags
+            if (tags && tags.length > 0) {
+                sql += ' AND (';
+                const tagConditions = tags.map(() => 'LOWER(tags) LIKE ?').join(' OR ');
+                sql += tagConditions + ')';
+                tags.forEach(tag => params.push(`%${tag.toLowerCase()}%`));
+            }
+
+            sql += ' ORDER BY created_at DESC LIMIT ?';
+            params.push(limit);
+
+            const result = await this.query(sql, params);
+
+            return result.rows.map(row => ({
+                id: row.id,
+                title: row.title,
+                summary: row.summary,
+                project: row.project,
+                tags: row.tags ? JSON.parse(row.tags) : [],
+                turn_count: row.turn_count,
+                code_block_count: row.code_block_count,
+                languages: row.languages ? JSON.parse(row.languages) : [],
+                created_at: row.created_at,
+                updated_at: row.updated_at
+            }));
+        } catch (error) {
+            console.error('searchConversations error:', error.message);
+            return [];
+        }
+    }
+
+    /**
+     * Get summary of a conversation without full content
+     */
+    async getConversationSummary(conversationId) {
+        try {
+            const result = await this.query(
+                'SELECT * FROM conversations WHERE id = ?',
+                [conversationId]
+            );
+
+            if (result.rows.length === 0) {
+                return null;
+            }
+
+            const row = result.rows[0];
+            return {
+                id: row.id,
+                title: row.title,
+                summary: row.summary,
+                project: row.project,
+                tags: row.tags ? JSON.parse(row.tags) : [],
+                turn_count: row.turn_count,
+                code_block_count: row.code_block_count,
+                languages: row.languages ? JSON.parse(row.languages) : [],
+                created_at: row.created_at,
+                updated_at: row.updated_at
+            };
+        } catch (error) {
+            console.error('getConversationSummary error:', error.message);
+            return null;
+        }
+    }
+
+    /**
+     * Extract all code blocks from a conversation, grouped by language
+     */
+    async extractCodeFromConversation(conversationId, language = null) {
+        try {
+            let sql = `SELECT * FROM memories 
+                       WHERE conversation_id = ? AND role = 'code'`;
+            const params = [conversationId];
+
+            if (language) {
+                sql += ' AND LOWER(language) = ?';
+                params.push(language.toLowerCase());
+            }
+
+            sql += ' ORDER BY turn_number ASC, id ASC';
+
+            const result = await this.query(sql, params);
+
+            const codeByLanguage = {};
+            for (const row of result.rows) {
+                const lang = row.language || 'text';
+                if (!codeByLanguage[lang]) {
+                    codeByLanguage[lang] = [];
+                }
+                codeByLanguage[lang].push({
+                    code: row.content,
+                    turn_number: row.turn_number,
+                    timestamp: row.timestamp
+                });
+            }
+
+            return {
+                success: true,
+                conversation_id: conversationId,
+                code_blocks: codeByLanguage,
+                total_blocks: result.rows.length
+            };
+        } catch (error) {
+            console.error('extractCodeFromConversation error:', error.message);
+            return { success: false, error: error.message };
         }
     }
 }
